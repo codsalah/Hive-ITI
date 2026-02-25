@@ -1,0 +1,3 @@
+transaction_id,transaction_date,product_id,sales_amount
+6,2024-04-04,105,60.00,extra_column
+mohamed,2024-04-04,105,value

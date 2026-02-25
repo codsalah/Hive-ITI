@@ -1,0 +1,173 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<configuration>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       Metastore DB connection  (MySQL 5.7 via metastore-db container)
+       ═══════════════════════════════════════════════════════════════ -->
+  <property>
+    <name>javax.jdo.option.ConnectionURL</name>
+    <value>jdbc:mysql://metastore-db:3306/hive_metastore?createDatabaseIfNotExist=true&amp;useSSL=false</value>
+  </property>
+  <property>
+    <name>javax.jdo.option.ConnectionDriverName</name>
+    <value>com.mysql.jdbc.Driver</value>
+  </property>
+  <property>
+    <name>javax.jdo.option.ConnectionUserName</name>
+    <value>hive</value>
+  </property>
+  <property>
+    <name>javax.jdo.option.ConnectionPassword</name>
+    <value>hive_password</value>
+  </property>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       Metastore service
+       ═══════════════════════════════════════════════════════════════ -->
+  <property>
+    <name>hive.metastore.uris</name>
+    <value>thrift://hive-metastore:9083</value>
+  </property>
+  <property>
+    <name>hive.metastore.warehouse.dir</name>
+    <value>hdfs://namenode:8020/user/hive/warehouse</value>
+  </property>
+  <property>
+    <name>datanucleus.schema.autoCreateAll</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>hive.metastore.schema.verification</name>
+    <value>false</value>
+  </property>
+  <!-- Disable notification API auth — only needed with Apache Ranger -->
+  <property>
+    <name>hive.metastore.event.db.notification.api.auth</name>
+    <value>false</value>
+  </property>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       HDFS
+       ═══════════════════════════════════════════════════════════════ -->
+  <property>
+    <name>fs.defaultFS</name>
+    <value>hdfs://namenode:8020</value>
+  </property>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       Execution engine — Tez in LOCAL mode
+       Runs Tez jobs in-process; no YARN cluster needed.
+       All Hive queries (including ACID DML) work out of the box.
+       ═══════════════════════════════════════════════════════════════ -->
+  <property>
+    <name>hive.execution.engine</name>
+    <value>tez</value>
+  </property>
+  <property>
+    <name>tez.local.mode</name>
+    <value>true</value>
+  </property>
+  <!-- Allow Tez local mode to use the local filesystem for staging -->
+  <property>
+    <name>tez.local.mode.without.network</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>tez.runtime.optimize.local.fetch</name>
+    <value>true</value>
+  </property>
+  <!-- Tez local mode requires the staging dir to be on the local filesystem.
+       fs.defaultFS=hdfs:// causes bare paths to resolve to HDFS, so we must
+       use an explicit file:// URI here to avoid "Wrong FS" errors. -->
+  <property>
+    <name>hive.exec.scratchdir</name>
+    <value>file:///tmp/hive-scratch</value>
+  </property>
+  <property>
+    <name>hive.exec.local.scratchdir</name>
+    <value>/tmp/hive-local</value>
+  </property>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       HiveServer2
+       ═══════════════════════════════════════════════════════════════ -->
+  <property>
+    <name>hive.server2.thrift.bind.host</name>
+    <value>0.0.0.0</value>
+  </property>
+  <property>
+    <name>hive.server2.thrift.port</name>
+    <value>10000</value>
+  </property>
+  <property>
+    <name>hive.server2.authentication</name>
+    <value>NONE</value>
+  </property>
+  <property>
+    <name>hive.server2.enable.doAs</name>
+    <value>false</value>
+  </property>
+  <property>
+    <name>hive.server2.active.passive.ha.enable</name>
+    <value>false</value>
+  </property>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       Query explain plan in server logs
+       ═══════════════════════════════════════════════════════════════ -->
+  <property>
+    <name>hive.log.explain.output</name>
+    <value>true</value>
+  </property>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       ACID / Transactions
+       Tables are NOT ACID by default.
+       To create an ACID table students use:
+         CREATE TABLE t (...) STORED AS ORC
+           TBLPROPERTIES ('transactional'='true');
+       ═══════════════════════════════════════════════════════════════ -->
+  <property>
+    <name>hive.support.concurrency</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>hive.txn.manager</name>
+    <value>org.apache.hadoop.hive.ql.lockmgr.DbTxnManager</value>
+  </property>
+  <!-- Explicitly keep tables NON-ACID by default -->
+  <property>
+    <name>hive.create.as.acid</name>
+    <value>false</value>
+  </property>
+  <property>
+    <name>hive.exec.dynamic.partition.mode</name>
+    <value>nonstrict</value>
+  </property>
+
+  <!-- ═══════════════════════════════════════════════════════════════
+       Compaction  (runs on the Metastore service)
+       Manual:    ALTER TABLE t COMPACT 'MINOR';
+                  ALTER TABLE t COMPACT 'MAJOR';
+       Automatic: triggered when delta files exceed the thresholds
+       ═══════════════════════════════════════════════════════════════ -->
+  <property>
+    <name>hive.compactor.initiator.on</name>
+    <value>true</value>
+  </property>
+  <property>
+    <name>hive.compactor.worker.threads</name>
+    <value>1</value>
+  </property>
+  <!-- Trigger auto-compaction after 10 delta files accumulate -->
+  <property>
+    <name>hive.compactor.delta.num.threshold</name>
+    <value>10</value>
+  </property>
+  <!-- Trigger auto-compaction when deltas exceed 10% of base size -->
+  <property>
+    <name>hive.compactor.delta.pct.threshold</name>
+    <value>0.1</value>
+  </property>
+
+</configuration>

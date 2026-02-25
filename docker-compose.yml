@@ -1,0 +1,180 @@
+version: "3.8"
+name: hive-iti
+
+# =============================================================
+#  Hive Teaching Lab — Docker Compose
+#  Components: HDFS, Tez, Hive, MySQL 5.7 Metastore, Hue
+# =============================================================
+
+services:
+
+  # ── MySQL 5.7 (External Hive Metastore DB) ───────────────
+  # MySQL 5.7 is the officially supported metastore backend for Hive 3.x.
+  # PostgreSQL is incompatible with the DataNucleus version bundled in apache/hive:3.1.3
+  # (pg_am.amcanorder removed in PG10; SCRAM auth unsupported by old JDBC driver).
+  metastore-db:
+    image: mysql:5.7
+    container_name: metastore-db
+    hostname: metastore-db
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_USER: hive
+      MYSQL_PASSWORD: hive_password
+      MYSQL_DATABASE: hive_metastore
+    ports:
+      - "3306:3306"
+    volumes:
+      - metastore-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "hive", "--password=hive_password"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - hive-net
+
+  # ── HDFS NameNode ────────────────────────────────────────
+  namenode:
+    image: apache/hadoop:3.4.1
+    user: root                   # Docker volumes are root-owned; root can write to them
+    container_name: namenode
+    hostname: namenode
+    command:
+      - /bin/bash
+      - -c
+      - "mkdir -p /tmp/hadoop-root/dfs/name && ([ -f /tmp/hadoop-root/dfs/name/current/VERSION ] || hdfs namenode -format -nonInteractive) && exec hdfs namenode"
+    ports:
+      - "9870:9870"   # NameNode Web UI
+      - "8020:8020"   # HDFS RPC
+    environment:
+      ENSURE_NAMENODE_DIR: /tmp/hadoop-root/dfs/name
+      HADOOP_HOME: /opt/hadoop
+    env_file:
+      - ./hadoop.env
+    volumes:
+      - namenode-data:/tmp/hadoop-root/dfs/name
+      - ./data:/data                # ← Host mount: drop files here, then hdfs dfs -put
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9870/ || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    networks:
+      - hive-net
+
+  # ── HDFS DataNode ────────────────────────────────────────
+  datanode:
+    image: apache/hadoop:3.4.1
+    user: root                   # Same reason as namenode
+    container_name: datanode
+    hostname: datanode
+    command: ["hdfs", "datanode"]
+    ports:
+      - "9864:9864"   # DataNode Web UI
+    env_file:
+      - ./hadoop.env
+    volumes:
+      - datanode-data:/tmp/hadoop-root/dfs/data
+      - ./data:/data                # ← Same host mount for convenience
+    depends_on:
+      namenode:
+        condition: service_healthy
+    networks:
+      - hive-net
+
+  # ── Hive Metastore Service ──────────────────────────────
+  hive-metastore:
+    build:
+      context: .
+      dockerfile: Dockerfile.hive
+    image: hive-iti:3.1.3          # tag the built image; reused by hiveserver2
+    container_name: hive-metastore
+    hostname: hive-metastore
+    # Override the image entrypoint so we can tolerate "schema already exists" on restart.
+    # The image entrypoint ignores our `command` and exits on any schematool failure.
+    entrypoint:
+      - /bin/bash
+      - -c
+      - "export HIVE_CONF_DIR=/opt/hive/conf && export HADOOP_CLIENT_OPTS=\"-Xmx1G ${SERVICE_OPTS}\" && (/opt/hive/bin/schematool -dbType mysql -initSchema || echo 'Schema already initialized, continuing') && exec /opt/hive/bin/hive --service metastore"
+    ports:
+      - "9083:9083"    # Thrift Metastore
+    environment:
+      SERVICE_NAME: metastore
+      DB_DRIVER: mysql
+      SERVICE_OPTS: >-
+        -Djavax.jdo.option.ConnectionDriverName=com.mysql.jdbc.Driver
+        -Djavax.jdo.option.ConnectionURL=jdbc:mysql://metastore-db:3306/hive_metastore?createDatabaseIfNotExist=true&useSSL=false
+        -Djavax.jdo.option.ConnectionUserName=hive
+        -Djavax.jdo.option.ConnectionPassword=hive_password
+    volumes:
+      - ./hive-site.xml:/opt/hive/conf/hive-site.xml
+      - hive-warehouse:/opt/hive/data/warehouse
+    healthcheck:
+      # Wait until port 9083 is actually accepting connections
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9083' 2>/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s   # allow time for schema init before first check
+    depends_on:
+      metastore-db:
+        condition: service_healthy
+      namenode:
+        condition: service_healthy
+    networks:
+      - hive-net
+
+  # ── HiveServer2 (with Tez execution engine) ─────────────
+  hiveserver2:
+    image: hive-iti:3.1.3          # reuses the image built by hive-metastore above
+    container_name: hiveserver2
+    hostname: hiveserver2
+    ports:
+      - "10000:10000"  # HiveServer2 Thrift
+      - "10002:10002"  # HiveServer2 Web UI
+    environment:
+      SERVICE_NAME: hiveserver2
+      SERVICE_OPTS: >-
+        -Dhive.metastore.uris=thrift://hive-metastore:9083
+        -Dhive.execution.engine=tez
+      IS_RESUME: "true"
+    volumes:
+      - ./hive-site.xml:/opt/hive/conf/hive-site.xml
+      - hive-warehouse:/opt/hive/data/warehouse
+      - ./data:/data                # ← Same host mount for beeline access
+    depends_on:
+      hive-metastore:
+        condition: service_healthy  # wait until port 9083 is open
+    networks:
+      - hive-net
+
+  # ── Hue (Web UI for Hive) ───────────────────────────────
+  hue:
+    image: gethue/hue:latest
+    container_name: hue
+    hostname: hue
+    ports:
+      - "8888:8888"    # Hue Web UI
+    volumes:
+      - ./hue.ini:/usr/share/hue/desktop/conf/z-hue.ini
+    depends_on:
+      - hiveserver2
+    networks:
+      - hive-net
+
+# ── Volumes ─────────────────────────────────────────────────
+volumes:
+  metastore-db-data:
+  namenode-data:
+  datanode-data:
+  hive-warehouse:
+
+# ── Network ─────────────────────────────────────────────────
+# IMPORTANT: set an explicit name to avoid Docker's auto-naming pattern
+# "{project}_{network}" which produces "hive-iti_hive-net".
+# Java's URI parser rejects underscores in hostnames, breaking Hive's
+# thrift://hive-metastore:9083 resolution.
+networks:
+  hive-net:
+    driver: bridge
+    name: hive-net

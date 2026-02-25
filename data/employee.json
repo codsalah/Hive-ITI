@@ -1,0 +1,5 @@
+{"name":"John Doe","salary":100000.0,"subordinates":["Mary Smith","Todd Jones"],"deductions":{"Federal Taxes":0.2,"State Taxes":0.05,"Insurance":0.1},"address":{"street":"1 Michigan Ave.","city":"Chicago","state":"IL","zip":60600}}
+{"name":"Mary Smith","salary":80000.0,"subordinates":["Bill Miller"],"deductions":{"Federal Taxes":0.18,"State Taxes":0.04,"Insurance":0.08},"address":{"street":"45 Oak Street","city":"Boston","state":"MA","zip":2101}}
+{"name":"Todd Jones","salary":70000.0,"subordinates":[],"deductions":{"Federal Taxes":0.15,"State Taxes":0.03,"Insurance":0.07},"address":{"street":"7 Elm Drive","city":"New York","state":"NY","zip":10001}}
+{"name":"Bill Miller","salary":55000.0,"subordinates":[],"deductions":{"Federal Taxes":0.12,"State Taxes":0.02,"Insurance":0.06},"address":{"street":"22 Pine Road","city":"Chicago","state":"IL","zip":60601}}
+{"name":"Lisa Davis","salary":95000.0,"subordinates":["John Doe","Mary Smith"],"deductions":{"Federal Taxes":0.22,"State Taxes":0.06,"Insurance":0.12},"address":{"street":"100 Main Blvd","city":"San Francisco","state":"CA","zip":94102}}

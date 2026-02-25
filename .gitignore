@@ -1,0 +1,14 @@
+# Docker build artifacts
+*.tar
+*.tar.gz
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local override files (do not commit passwords or local edits)
+*.local

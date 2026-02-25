@@ -1,0 +1,4 @@
+transaction_id,transaction_date,product_id,sales_amount
+1,2024-04-01,101,50.00
+2,2024-04-01,102,75.50
+3,2024-04-02,103,120.25
